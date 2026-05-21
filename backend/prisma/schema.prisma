@@ -1,0 +1,164 @@
+// Схема маркетплейса (модель Playerok): объявления, сделки, чат, кошелёк.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum EnglishLevel {
+  A1
+  A2
+  B1
+  B2
+  C1
+  C2
+}
+
+enum ListingCategory {
+  GRAMMAR
+  VOCABULARY
+  GAME
+  READING
+  LISTENING
+  SPEAKING
+  MIXED
+}
+
+enum ListingStatus {
+  DRAFT
+  ACTIVE
+  HIDDEN
+  BLOCKED
+}
+
+enum OrderStatus {
+  PENDING_PAYMENT
+  PAID
+  DELIVERED
+  COMPLETED
+  DISPUTED
+  REFUNDED
+  CANCELLED
+}
+
+enum WalletTransactionType {
+  HOLD
+  RELEASE
+  REFUND
+  PAYOUT
+  FEE
+}
+
+model User {
+  id               String   @id @default(uuid()) @db.Uuid
+  email            String   @unique
+  passwordHash     String   @map("password_hash")
+  username         String   @unique
+  avatarUrl        String?  @map("avatar_url")
+  balanceAvailable Int      @default(0) @map("balance_available")
+  balanceFrozen    Int      @default(0) @map("balance_frozen")
+  isAdmin          Boolean  @default(false) @map("is_admin")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  listings           Listing[]
+  ordersAsBuyer      Order[]              @relation("BuyerOrders")
+  ordersAsSeller     Order[]              @relation("SellerOrders")
+  messages           Message[]
+  walletTransactions WalletTransaction[]
+
+  @@map("users")
+}
+
+model Listing {
+  id          String          @id @default(uuid()) @db.Uuid
+  sellerId    String          @map("seller_id") @db.Uuid
+  title       String
+  description String          @db.Text
+  level       EnglishLevel
+  category    ListingCategory
+  price       Int
+  coverUrl    String?         @map("cover_url")
+  previewUrl  String?         @map("preview_url")
+  status      ListingStatus   @default(DRAFT)
+  createdAt   DateTime        @default(now()) @map("created_at")
+  updatedAt   DateTime        @updatedAt @map("updated_at")
+
+  seller User    @relation(fields: [sellerId], references: [id])
+  orders Order[]
+
+  @@index([status, level, category])
+  @@index([sellerId])
+  @@map("listings")
+}
+
+model Order {
+  id            String      @id @default(uuid()) @db.Uuid
+  listingId     String      @map("listing_id") @db.Uuid
+  buyerId       String      @map("buyer_id") @db.Uuid
+  sellerId      String      @map("seller_id") @db.Uuid
+  price         Int
+  status        OrderStatus @default(PENDING_PAYMENT)
+  createdAt     DateTime    @default(now()) @map("created_at")
+  paidAt        DateTime?   @map("paid_at")
+  deliveredAt   DateTime?   @map("delivered_at")
+  completedAt   DateTime?   @map("completed_at")
+  autoConfirmAt DateTime?   @map("auto_confirm_at")
+
+  listing            Listing             @relation(fields: [listingId], references: [id])
+  buyer              User                @relation("BuyerOrders", fields: [buyerId], references: [id])
+  seller             User                @relation("SellerOrders", fields: [sellerId], references: [id])
+  chat               Chat?
+  walletTransactions WalletTransaction[]
+
+  @@index([buyerId])
+  @@index([sellerId])
+  @@index([status])
+  @@map("orders")
+}
+
+model Chat {
+  id        String   @id @default(uuid()) @db.Uuid
+  orderId   String   @unique @map("order_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+
+  order    Order     @relation(fields: [orderId], references: [id])
+  messages Message[]
+
+  @@map("chats")
+}
+
+model Message {
+  id            String   @id @default(uuid()) @db.Uuid
+  chatId        String   @map("chat_id") @db.Uuid
+  senderId      String   @map("sender_id") @db.Uuid
+  text          String   @db.Text
+  attachmentUrl String?  @map("attachment_url")
+  isSystem      Boolean  @default(false) @map("is_system")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  chat   Chat @relation(fields: [chatId], references: [id])
+  sender User @relation(fields: [senderId], references: [id])
+
+  @@index([chatId, createdAt])
+  @@map("messages")
+}
+
+model WalletTransaction {
+  id          String                @id @default(uuid()) @db.Uuid
+  userId      String                @map("user_id") @db.Uuid
+  orderId     String?               @map("order_id") @db.Uuid
+  type        WalletTransactionType
+  amount      Int
+  description String
+  createdAt   DateTime              @default(now()) @map("created_at")
+
+  user  User   @relation(fields: [userId], references: [id])
+  order Order? @relation(fields: [orderId], references: [id])
+
+  @@index([userId])
+  @@map("wallet_transactions")
+}

@@ -1,0 +1,22 @@
+# Зависимости
+node_modules/
+
+# Сборки
+dist/
+.next/
+out/
+build/
+coverage/
+
+# Секреты — НИКОГДА не коммитить
+.env
+.env.local
+.env.*.local
+
+# Логи и ОС
+*.log
+.DS_Store
+
+# IDE
+.idea/
+.vscode/
